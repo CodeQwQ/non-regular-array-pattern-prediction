@@ -38,7 +38,7 @@ paths:
     post:
       tags: [projects]
       summary: 绑定 HFSS 工程并创建项目
-      description: 接收本机 HFSS 工程文件的绝对路径。系统按该路径启动 HFSS，不上传或复制工程文件；绑定成功后项目进入 ready_to_train，训练由用户随后显式启动。
+      description: 支持两种绑定入口。application/json 接收服务器可访问的绝对路径，multipart/form-data 接收浏览器选择的单个 .aedt 文件并保存服务器副本。绑定成功后项目进入 ready_to_train，训练由用户随后显式启动。
       operationId: createProject
       requestBody:
         required: true
@@ -46,6 +46,9 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/ProjectCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ProjectUploadRequest'
       responses:
         '201':
           description: 项目已绑定，等待用户启动训练
@@ -231,6 +234,18 @@ components:
         status:
           type: string
           enum: [ready_to_train]
+
+    ProjectUploadRequest:
+      type: object
+      required: [project_file]
+      properties:
+        project_file:
+          type: string
+          format: binary
+          description: 浏览器选择的单个 HFSS .aedt 工程文件。
+        project_name:
+          type: string
+          description: 可选项目显示名。
 
     ProjectListResponse:
       type: object
@@ -453,6 +468,9 @@ components:
           enum:
             - PROJECT_PATH_INVALID
             - PROJECT_BIND_FAILED
+            - PROJECT_UPLOAD_INVALID
+            - PROJECT_UPLOAD_FAILED
+            - PROJECT_FILE_UNAVAILABLE
             - INPUT_INVALID
             - MODE_REQUIRED
             - MODEL_NOT_READY

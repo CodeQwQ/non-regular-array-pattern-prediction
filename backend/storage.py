@@ -74,19 +74,29 @@ class SQLiteStore:
                 """
             )
 
-    def create_project(self, hfss_project_path: str, project_name: str | None = None) -> Project:
+    def create_project(self, hfss_project_path: str, project_name: str | None = None, project_id: str | None = None) -> Project:
         """创建已绑定、待训练项目。
 
-        参数：hfss_project_path 为已校验工程路径；project_name 为可选显示名。
+        参数：hfss_project_path 为已校验工程路径；project_name 为可选显示名；project_id 为上传流程预分配的项目标识。
         返回：binding_status=ready_to_train、model_status=unbound 的 Project。
         """
 
         now = utc_now()
         path = Path(hfss_project_path)
-        project = Project(f"project_{uuid.uuid4().hex[:12]}", project_name or path.stem, str(path), path.name, "ready_to_train", "unbound", now, now)
+        project = Project(project_id or f"project_{uuid.uuid4().hex[:12]}", project_name or path.stem, str(path), path.name, "ready_to_train", "unbound", now, now)
         with self._session() as conn:
             conn.execute("INSERT INTO projects VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", (project.project_id, project.project_name, project.hfss_project_path, project.hfss_project_name, project.binding_status, project.model_status, None, None, now, now))
         return project
+
+    def delete_project(self, project_id: str) -> None:
+        """删除尚未产生任务的项目记录。
+
+        参数：project_id 为待回滚的项目标识。
+        返回：无；用于上传副本绑定失败后的原子回滚。
+        """
+
+        with self._session() as conn:
+            conn.execute("DELETE FROM projects WHERE project_id = ?", (project_id,))
 
     def list_projects(self) -> list[Project]:
         """返回全部项目；无参数，按更新时间倒序返回 Project 列表。"""

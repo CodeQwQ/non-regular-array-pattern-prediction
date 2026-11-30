@@ -10,6 +10,9 @@ from __future__ import annotations
 
 import io
 import json
+import os
+import shutil
+import uuid
 import zipfile
 from pathlib import Path
 from typing import Any
@@ -125,6 +128,59 @@ class Application:
         except AppError:
             self.store.update_project(project.project_id, binding_status="invalid", model_status="invalid")
             raise
+        return {"project_id": project.project_id, "status": "ready_to_train"}, 201
+
+    def create_uploaded_project(self, upload_path: str | Path, original_filename: str, project_name: str | None = None) -> tuple[dict[str, Any], int]:
+        """保存上传的 HFSS 工程副本并绑定项目。
+
+        参数：upload_path 为后端临时上传文件；original_filename 为浏览器提供的原始文件名；project_name 为可选显示名。
+        返回：`(ProjectCreateResponse, 201)`；上传、文件访问或绑定失败时抛出 AppError。
+        """
+
+        source = Path(upload_path)
+        filename = Path(original_filename).name
+        if not filename or Path(filename).suffix.lower() != ".aedt":
+            raise AppError("PROJECT_UPLOAD_INVALID", "只能上传 .aedt HFSS 工程文件", 400)
+        try:
+            if not source.is_file() or source.stat().st_size <= 0:
+                raise AppError("PROJECT_FILE_UNAVAILABLE", "上传的 HFSS 工程文件为空或不可访问", 400)
+        except OSError as exc:
+            raise AppError("PROJECT_FILE_UNAVAILABLE", f"上传文件不可访问：{exc}", 400) from exc
+
+        project_id = f"project_{uuid.uuid4().hex[:12]}"
+        project_dir = self.settings.data_root / "projects" / project_id
+        destination_dir = project_dir / "hfss"
+        destination = destination_dir / filename
+        staged_destination = destination.with_name(f".{destination.name}.uploading")
+        project_created = False
+        try:
+            destination_dir.mkdir(parents=True, exist_ok=False)
+            shutil.copy2(source, staged_destination)
+            os.replace(staged_destination, destination)
+            if not destination.is_file() or destination.stat().st_size <= 0:
+                raise AppError("PROJECT_UPLOAD_FAILED", "服务器工程副本写入后不可访问", 500)
+            project = self.store.create_project(str(destination), project_name, project_id=project_id)
+            project_created = True
+            try:
+                self.tasks.hfss.bind(str(destination), project.project_id)
+                set_project_name = getattr(self.tasks.hfss, "set_project_name", None)
+                if callable(set_project_name):
+                    set_project_name(project.project_id, project.project_name)
+            except AppError:
+                self.store.delete_project(project.project_id)
+                project_created = False
+                raise
+            except Exception as exc:
+                self.store.delete_project(project.project_id)
+                project_created = False
+                raise AppError("PROJECT_BIND_FAILED", f"HFSS 工程绑定失败：{exc}", 500) from exc
+        except AppError:
+            raise
+        except OSError as exc:
+            raise AppError("PROJECT_UPLOAD_FAILED", f"服务器保存 HFSS 工程失败：{exc}", 500) from exc
+        finally:
+            if not project_created:
+                shutil.rmtree(project_dir, ignore_errors=True)
         return {"project_id": project.project_id, "status": "ready_to_train"}, 201
 
     def list_projects(self) -> dict[str, Any]:

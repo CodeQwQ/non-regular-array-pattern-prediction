@@ -131,28 +131,45 @@ failed
 
 ```http
 POST /api/v1/projects
-Content-Type: application/json
+Content-Type: application/json 或 multipart/form-data
 ```
 
-请求示例：
+JSON 请求用于服务器本地维护和自动化兼容入口。请求体仍为：
 
 ```json
 {
-  "hfss_project_path": "E:\\projects\\a.aedt"
+  "hfss_project_path": "E:\\projects\\a.aedt",
+  "project_name": "可选项目名"
 }
 ```
+
+浏览器绑定使用 multipart 上传：
+
+```text
+project_file：单个 .aedt 文件
+project_name：可选项目显示名
+```
+
+上传流程如下：
+
+- 浏览器通过资源管理器选择 `.aedt` 文件并上传文件内容；
+- 后端先写入临时文件，再保存到 `data/projects/<project_id>/hfss/<原始文件名>.aedt`；
+- 后端使用服务器副本执行文件校验和 HFSS COM 绑定；
+- 项目记录保存服务器副本路径，训练和验证均使用该副本；
+- 上传失败、文件为空、扩展名错误或绑定失败时清理未完成的临时文件和项目目录。
 
 职责：
 
 - 用户点击选择工程，通过资源管理器选择 HFSS 工程文件；
-- 前端向后端提交工程文件的本机绝对路径；
+- JSON 兼容入口向后端提交服务器可访问的绝对路径；
+- 浏览器上传入口向后端提交文件内容，后端生成服务器副本路径；
 - 系统校验路径和工程文件是否可访问；
 - 系统按该路径启动 HFSS 并绑定工程；
-- 系统不上传、不复制 HFSS 工程文件；
+- JSON 兼容入口不上传、不复制 HFSS 工程文件；
 - 创建项目并将项目置为“已绑定 / 待训练”；
 - 本接口不自动启动训练，训练由用户随后点击“开始训练”触发。
 
-第一版只接受 HFSS 工程文件路径，不接受压缩包或普通文件。
+第一阶段只接受单个 `.aedt` 工程文件。工程引用的外部模型、材料库、数据文件或脚本需要预先部署到服务器。
 
 返回示例：
 
@@ -466,6 +483,9 @@ y
 ```text
 PROJECT_PATH_INVALID
 PROJECT_BIND_FAILED
+PROJECT_UPLOAD_INVALID
+PROJECT_UPLOAD_FAILED
+PROJECT_FILE_UNAVAILABLE
 INPUT_INVALID
 MODE_REQUIRED
 MODEL_NOT_READY

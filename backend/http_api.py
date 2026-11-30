@@ -8,8 +8,12 @@
 
 from __future__ import annotations
 
+import cgi
 import json
+import shutil
+import tempfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
@@ -54,11 +58,17 @@ class RequestHandler(BaseHTTPRequestHandler):
         """处理 POST 路由；读取 JSON 后写入响应。"""
 
         try:
-            payload = self._read_json()
             path = urlparse(self.path).path.rstrip("/")
             parts = path.strip("/").split("/") if path else []
             if path == "/api/v1/projects":
-                body, status = self.app.create_project(payload)
+                if self.headers.get_content_type() == "multipart/form-data":
+                    upload_path, filename, project_name = self._read_project_upload()
+                    try:
+                        body, status = self.app.create_uploaded_project(upload_path, filename, project_name)
+                    finally:
+                        upload_path.unlink(missing_ok=True)
+                else:
+                    body, status = self.app.create_project(self._read_json())
             elif len(parts) == 5 and parts[:3] == ["api", "v1", "projects"] and parts[4] == "training-tasks":
                 body, status = self.app.start_training(parts[3])
             elif len(parts) == 5 and parts[:3] == ["api", "v1", "projects"] and parts[4] == "evaluation-tasks":
@@ -74,6 +84,57 @@ class RequestHandler(BaseHTTPRequestHandler):
         except Exception as exc:  # pragma: no cover
             self.app.logger.exception("unexpected HTTP POST failure path=%s", self.path)
             self._json({"error": {"code": "INTERNAL_ERROR", "message": str(exc)}}, 500)
+
+    def _read_project_upload(self) -> tuple[Path, str, str | None]:
+        """解析 multipart 工程上传并写入后端临时文件。
+
+        参数：无，读取当前 HTTP multipart 请求。
+        返回：临时文件路径、原始文件名和可选项目名；格式错误时抛出 AppError。
+        """
+
+        content_length = self.headers.get("Content-Length")
+        if not content_length:
+            raise AppError("PROJECT_UPLOAD_INVALID", "工程上传请求缺少 Content-Length", 400)
+        try:
+            length = int(content_length)
+        except ValueError as exc:
+            raise AppError("PROJECT_UPLOAD_INVALID", "工程上传请求的 Content-Length 无效", 400) from exc
+        if length <= 0:
+            raise AppError("PROJECT_UPLOAD_INVALID", "工程上传内容不能为空", 400)
+        try:
+            form = cgi.FieldStorage(
+                fp=self.rfile,
+                headers=self.headers,
+                environ={
+                    "REQUEST_METHOD": "POST",
+                    "CONTENT_TYPE": self.headers.get("Content-Type", ""),
+                    "CONTENT_LENGTH": str(length),
+                },
+                keep_blank_values=True,
+            )
+        except (TypeError, ValueError, IOError) as exc:
+            raise AppError("PROJECT_UPLOAD_INVALID", f"工程上传请求无法解析：{exc}", 400) from exc
+        field = form["project_file"] if "project_file" in form else None
+        if field is None or isinstance(field, list) or not getattr(field, "filename", None) or getattr(field, "file", None) is None:
+            raise AppError("PROJECT_UPLOAD_INVALID", "multipart 请求必须包含 project_file 工程文件", 400)
+        filename = str(field.filename)
+        if not filename.lower().endswith(".aedt"):
+            raise AppError("PROJECT_UPLOAD_INVALID", "只能上传 .aedt HFSS 工程文件", 400)
+        project_name = form.getfirst("project_name")
+        temporary = tempfile.NamedTemporaryFile(prefix="arraylab-upload-", suffix=".aedt", dir=self.app.settings.data_root, delete=False)
+        temporary_path = Path(temporary.name)
+        try:
+            with temporary:
+                shutil.copyfileobj(field.file, temporary)
+            if temporary_path.stat().st_size <= 0:
+                temporary_path.unlink(missing_ok=True)
+                raise AppError("PROJECT_UPLOAD_INVALID", "上传的 HFSS 工程文件不能为空", 400)
+            return temporary_path, filename, str(project_name) if project_name else None
+        except AppError:
+            raise
+        except OSError as exc:
+            temporary_path.unlink(missing_ok=True)
+            raise AppError("PROJECT_UPLOAD_FAILED", f"服务器无法接收工程文件：{exc}", 500) from exc
 
     def _read_json(self) -> dict[str, Any]:
         """读取并解析 JSON 请求体；返回字典，空或非对象时抛出 AppError。"""
