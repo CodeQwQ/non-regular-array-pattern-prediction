@@ -7,7 +7,8 @@
 const jsonHeaders = { 'Content-Type': 'application/json' }
 
 async function request(path, options = {}) {
-  const response = await fetch(path, { ...options, headers: { ...jsonHeaders, ...(options.headers || {}) } })
+  const headers = options.body instanceof FormData ? { ...(options.headers || {}) } : { ...jsonHeaders, ...(options.headers || {}) }
+  const response = await fetch(path, { ...options, headers })
   const contentType = response.headers.get('content-type') || ''
   const body = contentType.includes('application/json') ? await response.json() : await response.blob()
   if (!response.ok) {
@@ -22,7 +23,15 @@ async function request(path, options = {}) {
 export const api = {
   listProjects: () => request('/api/v1/projects'),
   getProject: (projectId) => request(`/api/v1/projects/${encodeURIComponent(projectId)}`),
-  createProject: (hfssProjectPath) => request('/api/v1/projects', { method: 'POST', body: JSON.stringify({ hfss_project_path: hfssProjectPath }) }),
+  createProject: (projectFile, projectName = '') => {
+    const form = new FormData()
+    if (projectFile instanceof File) {
+      form.append('project_file', projectFile, projectFile.name)
+      if (projectName) form.append('project_name', projectName)
+      return request('/api/v1/projects', { method: 'POST', body: form })
+    }
+    return request('/api/v1/projects', { method: 'POST', body: JSON.stringify({ hfss_project_path: projectFile, project_name: projectName || undefined }) })
+  },
   startTraining: (projectId) => request(`/api/v1/projects/${encodeURIComponent(projectId)}/training-tasks`, { method: 'POST', body: '{}' }),
   createEvaluation: (projectId, input, modes) => request(`/api/v1/projects/${encodeURIComponent(projectId)}/evaluation-tasks`, { method: 'POST', body: JSON.stringify({ input, modes }) }),
   getTask: (taskId) => request(`/api/v1/tasks/${encodeURIComponent(taskId)}`),
