@@ -37,6 +37,16 @@ def test_http_project_binding_and_invalid_input(tmp_path: Path):
             assert response.status == 201
         with urlopen(base + "/api/v1/projects") as response:
             assert len(json.load(response)["items"]) == 1
+        invalid_evaluation = Request(
+            base + f"/api/v1/projects/{created['project_id']}/evaluation-tasks",
+            data=json.dumps({}).encode(),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with pytest.raises(HTTPError) as evaluation_exc:
+            urlopen(invalid_evaluation)
+        assert evaluation_exc.value.code == 400
+        assert json.load(evaluation_exc.value)["error"]["code"] == "INPUT_INVALID"
         bad = Request(base + "/api/v1/projects", data=json.dumps({}).encode(), headers={"Content-Type": "application/json"}, method="POST")
         with pytest.raises(HTTPError) as exc:
             urlopen(bad)

@@ -72,6 +72,7 @@ class RequestHandler(BaseHTTPRequestHandler):
             elif len(parts) == 5 and parts[:3] == ["api", "v1", "projects"] and parts[4] == "training-tasks":
                 body, status = self.app.start_training(parts[3])
             elif len(parts) == 5 and parts[:3] == ["api", "v1", "projects"] and parts[4] == "evaluation-tasks":
+                payload = self._read_json()
                 body, status = self.app.create_evaluation(parts[3], payload)
             else:
                 raise AppError("TASK_FAILED", "接口不存在", 404)

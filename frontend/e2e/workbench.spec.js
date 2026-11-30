@@ -24,7 +24,7 @@ test('binds, trains, evaluates, displays and downloads a result', async ({ page 
   await page.locator('#array-input').fill(JSON.stringify({ unit_count: 1, units: [{ unit_id: 1, i: 1, j: 1, x: 0, y: 0 }] }))
   await page.getByRole('button', { name: '执行所选任务' }).click()
   await expect(page.getByText('succeeded')).toBeVisible({ timeout: 10_000 })
-  await expect(page.getByText('总阵幅度')).toBeVisible({ timeout: 10_000 })
+  await expect(page.getByRole('heading', { name: /总阵幅度 · Theta=0°/ })).toBeVisible({ timeout: 10_000 })
   await expect(page.getByRole('img', { name: /总阵幅度图/ }).first()).toBeVisible()
   await expect(page.getByRole('img', { name: /总阵相位图/ }).first()).toBeVisible()
   const downloadPromise = page.waitForEvent('download')
