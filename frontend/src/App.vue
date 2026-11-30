@@ -135,6 +135,17 @@ function selectProjectFile(event) {
   errorMessage.value = ''
 }
 
+function resetProjectDraft() {
+  hfssPath.value = ''
+  projectFile.value = null
+  projectName.value = ''
+  activeProjectId.value = ''
+  task.value = null
+  result.value = null
+  notice.value = ''
+  errorMessage.value = ''
+}
+
 async function bindProject() {
   if (!projectFile.value && !hfssPath.value.trim()) return showError(new Error('请选择 HFSS .aedt 工程文件'))
   busy.value = true
@@ -235,7 +246,7 @@ onUnmounted(() => pollTimer && clearInterval(pollTimer))
         </button>
         <p v-if="!filteredProjects.length" class="sidebar-empty">暂无项目</p>
       </div>
-      <button class="new-project" type="button" @click="hfssPath = ''; activeProjectId = ''">＋ 新建项目</button>
+      <button class="new-project" type="button" @click="resetProjectDraft">＋ 新建项目</button>
       <div class="sidebar-foot"><span class="online-dot"></span> 后端服务已连接</div>
     </aside>
 
