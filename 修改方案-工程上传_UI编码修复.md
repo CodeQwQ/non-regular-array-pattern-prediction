@@ -1,6 +1,6 @@
 > 文件基本信息：修改方案-工程上传_UI编码修复.md  
 > 用途：记录服务器测试阶段发现的工程上传、UI 偏离和 PowerShell 编码问题的修改方案。  
-> 状态：已批准；进入实现阶段。  
+> 状态：实现与本地门禁完成；真实 HFSS/服务器验收待执行。  
 > 基线：requirements.md v0.2、architecture.md v0.4、api.md v0.5、UI.html、验证规范.md v0.2。  
 > 维护：方案状态、审批结论、实现 commit、测试证据和发布结论必须持续回填；修改本文件时同步根目录索引、变更追踪矩阵和验收场景清单。
 
@@ -18,9 +18,11 @@
 | 审批时间 | 2026-11-30 |
 | 批准结论 | 全部同意 |
 | 实现分支 | 审批后创建 `feature/fix-project-upload-ui-encoding` |
-| 发布状态 | 未开始 |
+| 发布状态 | 本地门禁完成；服务器人工验收待执行；远端推送待本次文档回填后执行 |
 
 用户已批准本方案，允许按本文件修改基线、实现代码、执行测试和推送远端。
+
+本次实现已按批准范围完成。开发机未伪造真实 HFSS/COM 结果；相关场景继续标记为 `pending_external`，必须在服务器交互式 Windows/HFSS 会话中执行。
 
 ## 2. 已确认的问题
 
@@ -181,3 +183,32 @@ HFSS 真实绑定、COM、训练、验证和数值结果仍需在服务器执行
 审批结论：全部同意。  
 审批意见：按本方案执行。  
 批准日期：2026-11-30。
+
+## 8. 实施回填与本地门禁证据
+
+### 8.1 原子提交
+
+| Commit | 目的 | 关联 |
+|---|---|---|
+| `ae0c9e2` | 工程上传副本、multipart API、UTF-8 运行时和启动脚本 | CHG-001、CHG-003 |
+| `5d488de` | 按 `UI.html` 重构 Vue 工作台、文件选择和真实 API 流程 | CHG-002 |
+| `a4626a0` | 修复评价路由 JSON payload 解析并补充 HTTP 回归测试 | CHG-001、CHG-004 |
+
+### 8.2 开发机验证结果
+
+执行目录：仓库根目录 `E:\非规则阵列前后端开发`；前端命令在 `frontend/` 执行。
+
+```text
+py -3.12 -m pytest -q                 60 passed, 1 deselected
+py -3.12 scripts/check_project_controls.py  PROJECT CONTROLS PASSED
+npm run build                         passed
+npm run test:e2e                      5 passed
+```
+
+`pytest` 仅产生 Python 3.12 `cgi` 弃用警告；当前服务器基线为 Python 3.11/3.12，不影响本次门禁。独立验证 Agent 在不修改工作区的情况下复跑以上门禁并确认一致。
+
+### 8.3 未完成的发布前验收
+
+- `AC-001～AC-006`、`AC-020`、`AC-025～AC-027` 的真实 HFSS/COM、并发和方向图数值验收仍为 `pending_external`。
+- `QA-CHG-001` 的真实工程绑定和 `QA-CHG-004` 的服务器 PowerShell 中文显示仍需人工记录 `RUN-YYYYMMDD-HHMM-<AC>`、commit、环境、路径、日志和审批结论。
+- `QA-CHG-003` 的自动化流程已 5/5 通过；UI 视觉复核仍需按 `UI.html` 在服务器浏览器完成。
